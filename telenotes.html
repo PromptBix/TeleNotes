@@ -1,0 +1,2106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>TeleNotes — Your private notes, always within reach</title>
+<meta name="description" content="TeleNotes: a private, local-first notes app for Telegram.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* ============================================================
+   0. RESET & BASE
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overscroll-behavior:none;}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  transition:background .25s ease,color .25s ease;
+}
+button{font-family:inherit;}
+input,textarea{font-family:inherit;}
+::selection{background:var(--accent);color:#fff;}
+a{color:inherit;}
+svg{display:block;}
+
+/* ============================================================
+   1. THEME TOKENS
+   ============================================================ */
+:root{
+  --bg:#f5f6f8;
+  --bg-elevated:#ffffff;
+  --card-bg:#ffffff;
+  --header-bg:rgba(245,246,248,.85);
+  --text:#14171a;
+  --text-secondary:#6b7280;
+  --text-tertiary:#9aa1ac;
+  --border:#e8e9ec;
+  --accent:#2ea6ff;
+  --accent-dark:#1c8ee0;
+  --accent-soft:rgba(46,166,255,.12);
+  --accent-text:#ffffff;
+  --danger:#ff4d4f;
+  --danger-soft:rgba(255,77,79,.12);
+  --success:#28c76f;
+  --warning:#ffb020;
+  --overlay:rgba(10,12,16,.45);
+  --shadow-sm:0 1px 2px rgba(20,23,26,.04),0 1px 1px rgba(20,23,26,.03);
+  --shadow-md:0 6px 20px rgba(20,23,26,.08);
+  --shadow-lg:0 16px 40px rgba(20,23,26,.16);
+  --radius-sm:10px;
+  --radius-md:16px;
+  --radius-lg:22px;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  --bg:#0f1113;
+  --bg-elevated:#17191c;
+  --card-bg:#1c1f23;
+  --header-bg:rgba(15,17,19,.85);
+  --text:#f2f3f5;
+  --text-secondary:#a2a8b0;
+  --text-tertiary:#6d7379;
+  --border:#2a2d31;
+  --accent:#3ab0ff;
+  --accent-dark:#2596e6;
+  --accent-soft:rgba(58,176,255,.16);
+  --accent-text:#ffffff;
+  --danger:#ff6b6d;
+  --danger-soft:rgba(255,107,109,.14);
+  --success:#37d17f;
+  --warning:#ffc247;
+  --overlay:rgba(0,0,0,.6);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3);
+  --shadow-md:0 6px 24px rgba(0,0,0,.35);
+  --shadow-lg:0 20px 48px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;}
+}
+
+/* ============================================================
+   2. LAYOUT SHELL
+   ============================================================ */
+#app{
+  min-height:100vh;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  max-width:560px;
+  margin:0 auto;
+  position:relative;
+  background:var(--bg);
+}
+.header{
+  position:sticky;top:0;z-index:30;
+  padding:calc(var(--safe-top) + 12px) 16px 12px;
+  background:var(--header-bg);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  border-bottom:1px solid var(--border);
+}
+.header-left{display:flex;align-items:center;gap:10px;min-width:0;}
+.header-title{font-size:19px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.header-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.icon-btn{
+  width:40px;height:40px;border-radius:50%;border:none;background:transparent;
+  display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;
+  transition:background .15s ease,transform .1s ease;flex-shrink:0;
+}
+.icon-btn:active{transform:scale(.9);background:var(--accent-soft);}
+.icon-btn svg{width:22px;height:22px;}
+.icon-btn.small{width:34px;height:34px;}
+.icon-btn.small svg{width:18px;height:18px;}
+
+main{flex:1;padding:14px 16px calc(96px + var(--safe-bottom));position:relative;}
+.view{display:none;animation:fadeIn .22s ease;}
+.view.active{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+.section-title{font-size:13px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;margin:20px 2px 10px;display:flex;align-items:center;justify-content:space-between;}
+.section-title:first-child{margin-top:2px;}
+.greeting{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:4px 2px 2px;}
+.greeting-sub{font-size:14.5px;color:var(--text-secondary);margin:0 2px 18px;}
+
+/* ============================================================
+   3. BOTTOM NAV
+   ============================================================ */
+.bottom-nav{
+  position:fixed;left:0;right:0;bottom:0;z-index:40;
+  max-width:560px;margin:0 auto;
+  background:var(--header-bg);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--border);
+  display:flex;padding:6px 6px calc(6px + var(--safe-bottom));
+}
+.nav-item{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  border:none;background:transparent;color:var(--text-tertiary);cursor:pointer;
+  padding:7px 2px 5px;border-radius:14px;min-height:52px;transition:color .15s ease,transform .1s ease;
+}
+.nav-item svg{width:23px;height:23px;transition:transform .18s cubic-bezier(.34,1.56,.64,1);}
+.nav-item span{font-size:10.5px;font-weight:600;}
+.nav-item.active{color:var(--accent);}
+.nav-item.active svg{transform:translateY(-1px) scale(1.05);}
+.nav-item:active{transform:scale(.94);}
+
+/* ============================================================
+   4. FAB
+   ============================================================ */
+.fab{
+  position:fixed;right:20px;bottom:calc(84px + var(--safe-bottom));z-index:35;
+  width:58px;height:58px;border-radius:50%;border:none;
+  background:linear-gradient(145deg,var(--accent),var(--accent-dark));
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 10px 26px rgba(46,166,255,.4),var(--shadow-md);
+  cursor:pointer;transition:transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease;
+  max-width:calc(560px - 40px);
+  left:auto;
+}
+.fab svg{width:26px;height:26px;}
+.fab:active{transform:scale(.88);}
+#app.wide-anchor .fab{}
+@media (min-width:560px){
+  .fab{right:calc((100vw - 560px)/2 + 20px);}
+}
+
+/* ============================================================
+   5. CARDS / LISTS
+   ============================================================ */
+.card{
+  background:var(--card-bg);border-radius:var(--radius-md);
+  box-shadow:var(--shadow-sm);border:1px solid var(--border);
+}
+.note-list{display:flex;flex-direction:column;gap:10px;}
+.note-card{
+  position:relative;background:var(--card-bg);border-radius:var(--radius-md);
+  padding:14px 14px 12px;border:1px solid var(--border);box-shadow:var(--shadow-sm);
+  cursor:pointer;transition:transform .1s ease,box-shadow .18s ease;
+  display:flex;flex-direction:column;gap:6px;overflow:hidden;
+}
+.note-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--note-color,transparent);}
+.note-card:active{transform:scale(.985);}
+.note-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+.note-title{font-size:15.5px;font-weight:700;line-height:1.3;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.note-badges{display:flex;gap:4px;flex-shrink:0;align-items:center;}
+.note-badges svg{width:15px;height:15px;}
+.pin-badge{color:var(--accent);}
+.fav-badge{color:#ff6584;}
+.note-preview{font-size:13.5px;color:var(--text-secondary);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.note-meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-tertiary);margin-top:2px;flex-wrap:wrap;}
+.note-meta .dot{width:3px;height:3px;border-radius:50%;background:var(--text-tertiary);}
+.folder-chip{background:var(--accent-soft);color:var(--accent);padding:2px 8px;border-radius:20px;font-weight:600;font-size:11px;}
+mark{background:var(--warning);color:#181818;border-radius:3px;padding:0 1px;}
+
+.folder-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+.folder-card{
+  background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-md);
+  padding:14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;box-shadow:var(--shadow-sm);
+  transition:transform .1s ease;
+}
+.folder-card:active{transform:scale(.96);}
+.folder-icon{width:36px;height:36px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;}
+.folder-icon svg{width:19px;height:19px;}
+.folder-name{font-weight:700;font-size:14px;}
+.folder-count{font-size:12px;color:var(--text-secondary);}
+
+/* Horizontal pinned scroller */
+.hscroll{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity;-ms-overflow-style:none;scrollbar-width:none;}
+.hscroll::-webkit-scrollbar{display:none;}
+.pinned-card{
+  flex:0 0 auto;width:190px;scroll-snap-align:start;background:var(--card-bg);border:1px solid var(--border);
+  border-radius:var(--radius-md);padding:13px;box-shadow:var(--shadow-sm);cursor:pointer;position:relative;overflow:hidden;
+}
+.pinned-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--note-color,var(--accent));}
+.pinned-card .note-title{white-space:normal;-webkit-line-clamp:1;}
+.pinned-card .note-preview{-webkit-line-clamp:3;}
+
+/* ============================================================
+   6. EMPTY STATES
+   ============================================================ */
+.empty-state{display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 20px 24px;color:var(--text-secondary);}
+.empty-state svg{width:110px;height:110px;margin-bottom:18px;color:var(--text-tertiary);opacity:.85;}
+.empty-title{font-size:17px;font-weight:800;color:var(--text);margin-bottom:6px;}
+.empty-desc{font-size:13.5px;max-width:280px;line-height:1.5;margin-bottom:18px;}
+
+/* ============================================================
+   7. BUTTONS
+   ============================================================ */
+.btn{
+  border:none;border-radius:14px;padding:13px 20px;font-size:15px;font-weight:700;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .1s ease,opacity .15s ease;
+  min-height:46px;
+}
+.btn:active{transform:scale(.97);}
+.btn:disabled{opacity:.5;pointer-events:none;}
+.btn-primary{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(46,166,255,.3);}
+.btn-secondary{background:var(--accent-soft);color:var(--accent);}
+.btn-ghost{background:transparent;color:var(--text-secondary);}
+.btn-danger{background:var(--danger);color:#fff;}
+.btn-danger-soft{background:var(--danger-soft);color:var(--danger);}
+.btn-block{width:100%;}
+.btn-sm{padding:8px 14px;font-size:13px;min-height:36px;border-radius:11px;}
+
+/* ============================================================
+   8. SEARCH BAR / INPUTS
+   ============================================================ */
+.search-bar{display:flex;align-items:center;gap:8px;background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:0 12px;margin-bottom:14px;height:46px;}
+.search-bar svg{width:19px;height:19px;color:var(--text-tertiary);flex-shrink:0;}
+.search-bar input{flex:1;border:none;background:transparent;outline:none;color:var(--text);font-size:15px;height:100%;}
+.search-bar input::placeholder{color:var(--text-tertiary);}
+.search-clear{background:none;border:none;color:var(--text-tertiary);cursor:pointer;padding:4px;display:flex;}
+.search-meta{font-size:12.5px;color:var(--text-secondary);margin:-6px 2px 12px;}
+
+.field-label{font-size:12.5px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px;display:block;}
+.select-field, .text-field{
+  width:100%;padding:12px 14px;border-radius:13px;border:1px solid var(--border);background:var(--bg-elevated);
+  color:var(--text);font-size:14.5px;outline:none;appearance:none;
+}
+.text-field:focus, .select-field:focus{border-color:var(--accent);}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;}
+.chip{
+  padding:8px 14px;border-radius:20px;border:1px solid var(--border);background:var(--bg-elevated);
+  font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer;transition:all .15s ease;user-select:none;
+}
+.chip.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+.sort-menu{position:relative;}
+
+/* ============================================================
+   9. EDITOR (FULL SCREEN)
+   ============================================================ */
+.editor-overlay{
+  position:fixed;inset:0;background:var(--bg);z-index:100;display:none;flex-direction:column;
+  animation:slideUp .28s cubic-bezier(.22,1,.36,1);
+}
+.editor-overlay.active{display:flex;}
+@keyframes slideUp{from{transform:translateY(100%);}to{transform:translateY(0);}}
+.editor-header{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:calc(var(--safe-top) + 10px) 10px 10px 6px;border-bottom:1px solid var(--border);
+  max-width:560px;width:100%;margin:0 auto;
+}
+.editor-header-right{display:flex;align-items:center;gap:2px;}
+.save-status{font-size:12px;color:var(--text-tertiary);display:flex;align-items:center;gap:5px;margin-right:4px;white-space:nowrap;}
+.save-status .dot-pulse{width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulseDot 1.2s infinite ease-in-out;}
+@keyframes pulseDot{0%,100%{opacity:.35;}50%{opacity:1;}}
+.editor-body{flex:1;overflow-y:auto;max-width:560px;width:100%;margin:0 auto;padding:16px 18px calc(40px + var(--safe-bottom));-webkit-overflow-scrolling:touch;}
+.editor-title-input{
+  width:100%;border:none;background:transparent;outline:none;font-size:23px;font-weight:800;color:var(--text);
+  margin-bottom:10px;letter-spacing:-.01em;
+}
+.editor-title-input::placeholder{color:var(--text-tertiary);}
+.editor-content-input{
+  width:100%;min-height:40vh;border:none;background:transparent;outline:none;resize:none;
+  font-size:16px;line-height:1.65;color:var(--text);font-family:inherit;
+}
+.editor-content-input::placeholder{color:var(--text-tertiary);}
+.editor-toolbar{
+  display:flex;align-items:center;gap:6px;overflow-x:auto;padding:10px 4px;border-top:1px solid var(--border);
+  max-width:560px;margin:0 auto;width:100%;-ms-overflow-style:none;scrollbar-width:none;
+}
+.editor-toolbar::-webkit-scrollbar{display:none;}
+.tool-toggle{
+  display:flex;align-items:center;gap:6px;padding:9px 13px;border-radius:12px;border:1px solid var(--border);
+  background:var(--bg-elevated);color:var(--text-secondary);font-size:12.5px;font-weight:700;cursor:pointer;flex-shrink:0;
+  transition:all .15s ease;
+}
+.tool-toggle svg{width:16px;height:16px;}
+.tool-toggle.active{background:var(--accent-soft);color:var(--accent);border-color:transparent;}
+.tool-toggle.fav-on{background:rgba(255,101,132,.14);color:#ff6584;border-color:transparent;}
+.color-dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--border);cursor:pointer;flex-shrink:0;transition:transform .12s ease;}
+.color-dot.active{transform:scale(1.15);border-color:var(--text);}
+.editor-footer-meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-tertiary);padding:2px 0 14px;flex-wrap:wrap;gap:6px;max-width:560px;margin:0 auto;width:100%;}
+.tags-input-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 6px;}
+.tag-pill{display:flex;align-items:center;gap:5px;background:var(--accent-soft);color:var(--accent);padding:5px 10px;border-radius:20px;font-size:12px;font-weight:600;}
+.tag-pill button{background:none;border:none;color:inherit;cursor:pointer;display:flex;padding:0;}
+.tag-input{border:none;background:transparent;outline:none;font-size:13px;color:var(--text);flex:1;min-width:70px;padding:5px 2px;}
+
+/* ============================================================
+   10. MODALS / SHEETS
+   ============================================================ */
+.modal-overlay{position:fixed;inset:0;background:var(--overlay);z-index:200;display:none;align-items:flex-end;justify-content:center;}
+.modal-overlay.active{display:flex;animation:fadeIn2 .2s ease;}
+@keyframes fadeIn2{from{opacity:0;}to{opacity:1;}}
+.modal-overlay.center{align-items:center;}
+.modal-sheet{
+  width:100%;max-width:520px;background:var(--bg-elevated);border-radius:22px 22px 0 0;
+  padding:8px 20px calc(22px + var(--safe-bottom));max-height:85vh;overflow-y:auto;
+  animation:sheetUp .26s cubic-bezier(.22,1,.36,1);
+}
+.modal-overlay.center .modal-sheet{border-radius:22px;max-width:400px;padding:22px 22px calc(20px);animation:popIn .22s cubic-bezier(.22,1,.36,1);}
+@keyframes sheetUp{from{transform:translateY(30px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+@keyframes popIn{from{transform:scale(.92);opacity:0;}to{transform:scale(1);opacity:1;}}
+.sheet-handle{width:36px;height:4px;background:var(--border);border-radius:4px;margin:8px auto 14px;}
+.modal-title{font-size:18px;font-weight:800;margin-bottom:6px;}
+.modal-desc{font-size:14px;color:var(--text-secondary);line-height:1.5;margin-bottom:18px;}
+.modal-actions{display:flex;gap:10px;margin-top:6px;}
+.modal-actions .btn{flex:1;}
+.option-row{
+  display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--border);cursor:pointer;
+}
+.option-row:last-child{border-bottom:none;}
+.option-row .opt-icon{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.option-row .opt-icon svg{width:18px;height:18px;}
+.option-row .opt-text{flex:1;}
+.option-row .opt-title{font-weight:700;font-size:14.5px;}
+.option-row .opt-sub{font-size:12.5px;color:var(--text-secondary);}
+.option-row.danger .opt-icon{background:var(--danger-soft);color:var(--danger);}
+.option-row.danger .opt-title{color:var(--danger);}
+.radio-dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.radio-dot.checked{border-color:var(--accent);}
+.radio-dot.checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);}
+
+/* ============================================================
+   11. TOASTS
+   ============================================================ */
+.toast-container{position:fixed;left:0;right:0;bottom:calc(90px + var(--safe-bottom));z-index:300;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;}
+.toast{
+  pointer-events:auto;background:#22252a;color:#fff;padding:12px 16px;border-radius:14px;box-shadow:var(--shadow-lg);
+  display:flex;align-items:center;gap:12px;font-size:13.5px;font-weight:600;max-width:88vw;
+  animation:toastIn .25s cubic-bezier(.22,1,.36,1);
+}
+html[data-theme="dark"] .toast{background:#2c2f34;}
+@keyframes toastIn{from{transform:translateY(16px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+.toast.leaving{animation:toastOut .2s ease forwards;}
+@keyframes toastOut{to{transform:translateY(10px);opacity:0;}}
+.toast-icon{width:18px;height:18px;flex-shrink:0;color:var(--success);}
+.toast-action{background:none;border:none;color:var(--accent);font-weight:800;cursor:pointer;font-size:13px;flex-shrink:0;padding:2px 4px;}
+
+/* ============================================================
+   12. SETTINGS
+   ============================================================ */
+.settings-group{margin-bottom:22px;}
+.settings-group-title{font-size:12.5px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;margin:0 4px 8px;}
+.settings-card{background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border);}
+.settings-row:last-child{border-bottom:none;}
+.settings-row-label{font-size:14.5px;font-weight:600;}
+.settings-row-sub{font-size:12px;color:var(--text-secondary);margin-top:2px;}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.stat-box{background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:12px 6px;text-align:center;}
+.stat-num{font-size:19px;font-weight:800;color:var(--accent);}
+.stat-label{font-size:10.5px;color:var(--text-secondary);margin-top:2px;font-weight:600;}
+.segmented{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px;gap:2px;}
+.segmented button{flex:1;border:none;background:transparent;padding:9px 4px;border-radius:9px;font-size:13px;font-weight:700;color:var(--text-secondary);cursor:pointer;}
+.segmented button.active{background:var(--accent);color:#fff;}
+.privacy-box{background:var(--accent-soft);border-radius:16px;padding:16px;font-size:13px;color:var(--text);line-height:1.55;display:flex;gap:12px;margin-bottom:18px;}
+.privacy-box svg{width:22px;height:22px;color:var(--accent);flex-shrink:0;margin-top:1px;}
+
+/* ============================================================
+   13. SPLASH / LOADING
+   ============================================================ */
+#splash{
+  position:fixed;inset:0;background:var(--bg);z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  transition:opacity .35s ease,visibility .35s ease;
+}
+#splash.hide{opacity:0;visibility:hidden;pointer-events:none;}
+.splash-logo{width:76px;height:76px;animation:logoPop .6s cubic-bezier(.22,1,.36,1);}
+@keyframes logoPop{0%{transform:scale(.6);opacity:0;}100%{transform:scale(1);opacity:1;}}
+.splash-title{font-size:20px;font-weight:800;letter-spacing:-.02em;}
+.splash-sub{font-size:12.5px;color:var(--text-secondary);}
+.spinner{width:22px;height:22px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--accent);animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* welcome */
+.welcome-wrap{display:flex;flex-direction:column;align-items:center;text-align:center;padding:60px 20px 20px;min-height:70vh;justify-content:center;}
+.welcome-logo{width:88px;height:88px;margin-bottom:22px;}
+.welcome-title{font-size:25px;font-weight:800;margin-bottom:10px;letter-spacing:-.02em;}
+.welcome-desc{font-size:14.5px;color:var(--text-secondary);line-height:1.6;max-width:300px;margin-bottom:30px;}
+
+.fade-list > *{animation:fadeIn .25s ease both;}
+.hidden{display:none !important;}
+.skeleton{background:linear-gradient(90deg,var(--border) 25%,var(--bg) 37%,var(--border) 63%);background-size:400% 100%;animation:skel 1.4s ease infinite;border-radius:var(--radius-md);}
+@keyframes skel{0%{background-position:100% 50%;}100%{background-position:0 50%;}}
+
+@media (min-width:560px){
+  .header,.bottom-nav{border-left:1px solid var(--border);border-right:1px solid var(--border);}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     SPLASH SCREEN
+     ============================================================ -->
+<div id="splash" aria-hidden="true">
+  <svg class="splash-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="64" height="64" rx="18" fill="url(#g1)"/>
+    <path d="M20 20h24M20 30h24M20 40h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3ab0ff"/><stop offset="1" stop-color="#1c6fe0"/>
+    </linearGradient></defs>
+  </svg>
+  <div class="splash-title">TeleNotes</div>
+  <div class="splash-sub">Your private notes, always within reach.</div>
+  <div class="spinner" role="status" aria-label="Loading"></div>
+</div>
+
+<!-- ============================================================
+     APP SHELL
+     ============================================================ -->
+<div id="app">
+
+  <header class="header">
+    <div class="header-left">
+      <svg width="30" height="30" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="64" height="64" rx="18" fill="url(#gHead)"/>
+        <path d="M20 20h24M20 30h24M20 40h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+        <defs><linearGradient id="gHead" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#3ab0ff"/><stop offset="1" stop-color="#1c6fe0"/>
+        </linearGradient></defs>
+      </svg>
+      <span class="header-title" id="headerTitle">TeleNotes</span>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="btnHeaderSearch" aria-label="Search notes" title="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      </button>
+      <button class="icon-btn" id="btnHeaderSettings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="mainContent">
+
+    <!-- ---------- HOME VIEW ---------- -->
+    <section class="view" id="view-home">
+      <div id="homeGreeting"></div>
+      <div id="homePinnedWrap"></div>
+      <div class="section-title">Recent Notes <span id="recentCount" style="font-weight:600;text-transform:none;letter-spacing:0;"></span></div>
+      <div id="homeRecentList" class="note-list"></div>
+      <div class="section-title">Folders</div>
+      <div id="homeFoldersGrid" class="folder-grid"></div>
+    </section>
+
+    <!-- ---------- NOTES VIEW ---------- -->
+    <section class="view" id="view-notes">
+      <div class="search-bar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="text" id="searchInput" placeholder="Search notes, tags..." aria-label="Search notes" autocomplete="off">
+        <button class="search-clear hidden" id="btnClearSearch" aria-label="Clear search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="search-meta hidden" id="searchMeta"></div>
+      <div class="chip-row" id="folderFilterRow" style="margin-bottom:12px;"></div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+        <select class="select-field" id="sortSelect" style="width:auto;padding:9px 30px 9px 12px;font-size:13px;font-weight:700;">
+          <option value="updatedDesc">Recently updated</option>
+          <option value="createdDesc">Recently created</option>
+          <option value="az">A – Z</option>
+          <option value="za">Z – A</option>
+        </select>
+      </div>
+      <div id="notesListWrap" class="note-list"></div>
+    </section>
+
+    <!-- ---------- FAVORITES VIEW ---------- -->
+    <section class="view" id="view-favorites">
+      <div class="greeting" style="font-size:22px;">Favorites</div>
+      <div class="greeting-sub">Notes you've starred for quick access</div>
+      <div id="favoritesListWrap" class="note-list"></div>
+    </section>
+
+    <!-- ---------- SETTINGS VIEW ---------- -->
+    <section class="view" id="view-settings">
+      <div class="greeting" style="font-size:22px;">Settings</div>
+      <div class="greeting-sub">Customize TeleNotes</div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Appearance</div>
+        <div class="settings-card" style="padding:14px 16px;">
+          <div class="segmented" id="themeSegmented">
+            <button data-theme="system">System</button>
+            <button data-theme="light">Light</button>
+            <button data-theme="dark">Dark</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Notes</div>
+        <div class="settings-card">
+          <div class="settings-row" id="rowDefaultFolder" style="cursor:pointer;">
+            <div><div class="settings-row-label">Default folder</div><div class="settings-row-sub" id="defaultFolderName">Uncategorized</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="settings-row" id="rowSortOrder" style="cursor:pointer;">
+            <div><div class="settings-row-label">Default sort order</div><div class="settings-row-sub" id="defaultSortName">Recently updated</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="settings-row" id="rowManageFolders" style="cursor:pointer;">
+            <div><div class="settings-row-label">Manage folders</div><div class="settings-row-sub" id="folderCountSub">0 folders</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="settings-row" id="rowTrash" style="cursor:pointer;">
+            <div><div class="settings-row-label">Trash</div><div class="settings-row-sub" id="trashCountSub">0 items</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Storage</div>
+        <div class="stat-grid" id="statGrid"></div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">Data & Backup</div>
+        <div class="settings-card">
+          <div class="settings-row" id="rowExport" style="cursor:pointer;">
+            <div><div class="settings-row-label">Export backup</div><div class="settings-row-sub">Save all notes as a JSON file</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v13m0 0l-4-4m4 4l4-4M5 21h14"/></svg>
+          </div>
+          <div class="settings-row" id="rowImport" style="cursor:pointer;">
+            <div><div class="settings-row-label">Import backup</div><div class="settings-row-sub">Restore from a JSON file</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21V8m0 0l-4 4m4-4l4 4M5 3h14"/></svg>
+          </div>
+          <input type="file" id="importFileInput" accept="application/json,.json" class="hidden">
+          <div class="settings-row" id="rowClearData" style="cursor:pointer;">
+            <div><div class="settings-row-label" style="color:var(--danger);">Delete all local data</div><div class="settings-row-sub">Permanently erase everything</div></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="var(--danger)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="privacy-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/></svg>
+        <div>All notes are stored only on this device — never sent to a server. Clearing your browser data will remove them, so export a backup regularly to keep your notes safe.</div>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">About</div>
+        <div class="settings-card">
+          <div class="settings-row"><div class="settings-row-label">App name</div><div class="settings-row-sub">TeleNotes</div></div>
+          <div class="settings-row"><div class="settings-row-label">Version</div><div class="settings-row-sub">1.0.0</div></div>
+          <div class="settings-row"><div class="settings-row-label">Privacy</div><div class="settings-row-sub">100% local · no accounts · no tracking</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- TRASH VIEW ---------- -->
+    <section class="view" id="view-trash">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+        <button class="icon-btn" id="btnTrashBack" aria-label="Back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="greeting" style="font-size:20px;margin:0;">Trash</div>
+      </div>
+      <div class="greeting-sub">Notes are kept here until permanently deleted</div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+        <button class="btn btn-danger-soft btn-sm" id="btnEmptyTrash">Empty Trash</button>
+      </div>
+      <div id="trashListWrap" class="note-list"></div>
+    </section>
+
+    <!-- ---------- WELCOME VIEW ---------- -->
+    <section class="view" id="view-welcome">
+      <div class="welcome-wrap">
+        <svg class="welcome-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="64" height="64" rx="18" fill="url(#gW)"/>
+          <path d="M20 20h24M20 30h24M20 40h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+          <defs><linearGradient id="gW" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#3ab0ff"/><stop offset="1" stop-color="#1c6fe0"/>
+          </linearGradient></defs>
+        </svg>
+        <div class="welcome-title">Welcome to TeleNotes</div>
+        <div class="welcome-desc">Your notes stay on this device. No account. No external database. No tracking.</div>
+        <button class="btn btn-primary" id="btnFirstNote">Create Your First Note</button>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="nav-item active" data-view="home" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="nav-item" data-view="notes" aria-label="Notes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+      <span>Notes</span>
+    </button>
+    <button class="nav-item" data-view="favorites" aria-label="Favorites">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.35-9.5-8.5C.7 8.6 2.7 5 6.2 5c2 0 3.4 1 5.8 3.6C14.4 6 15.8 5 17.8 5c3.5 0 5.5 3.6 3.7 7.5C19 16.65 12 21 12 21z"/></svg>
+      <span>Favorites</span>
+    </button>
+    <button class="nav-item" data-view="settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <button class="fab" id="fabNewNote" aria-label="Create new note">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
+
+<!-- ============================================================
+     NOTE EDITOR (FULL SCREEN)
+     ============================================================ -->
+<div class="editor-overlay" id="editorOverlay" role="dialog" aria-modal="true" aria-label="Note editor">
+  <div class="editor-header">
+    <button class="icon-btn" id="btnEditorClose" aria-label="Close editor">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="editor-header-right">
+      <span class="save-status" id="saveStatus"></span>
+      <button class="icon-btn small" id="btnEditorDelete" aria-label="Delete note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="editor-body" id="editorBody">
+    <input type="text" class="editor-title-input" id="editorTitleInput" placeholder="Title" maxlength="200">
+    <div class="tags-input-row" id="tagsRow">
+      <input type="text" class="tag-input" id="tagInput" placeholder="Add tag + Enter">
+    </div>
+    <textarea class="editor-content-input" id="editorContentInput" placeholder="Start writing..."></textarea>
+  </div>
+  <div class="editor-footer-meta" id="editorFooterMeta"></div>
+  <div class="editor-toolbar">
+    <button class="tool-toggle" id="toolPin">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6z"/></svg>
+      Pin
+    </button>
+    <button class="tool-toggle" id="toolFav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.35-9.5-8.5C.7 8.6 2.7 5 6.2 5c2 0 3.4 1 5.8 3.6C14.4 6 15.8 5 17.8 5c3.5 0 5.5 3.6 3.7 7.5C19 16.65 12 21 12 21z"/></svg>
+      Favorite
+    </button>
+    <button class="tool-toggle" id="toolFolder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+      <span id="toolFolderLabel">Uncategorized</span>
+    </button>
+    <span id="colorDots" style="display:flex;gap:8px;align-items:center;padding:0 6px;"></span>
+  </div>
+</div>
+
+<!-- ============================================================
+     GENERIC MODAL (confirm dialogs / sheets)
+     ============================================================ -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-sheet" id="modalSheet"></div>
+</div>
+
+<!-- toasts -->
+<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   1. CONFIGURATION
+   ============================================================ */
+const CONFIG = {
+  DB_NAME: "TeleNotesDB",
+  DB_VERSION: 1,
+  STORE_NOTES: "notes",
+  STORE_FOLDERS: "folders",
+  STORE_SETTINGS: "settings",
+  BACKUP_VERSION: 1,
+  APP_NAME: "TeleNotes",
+  APP_VERSION: "1.0.0",
+  AUTOSAVE_DEBOUNCE_MS: 700,
+  SEARCH_DEBOUNCE_MS: 180,
+  UNCATEGORIZED_ID: "folder_uncategorized",
+  ENABLE_SAMPLE_DATA: false, // developer flag only — never true by default
+  NOTE_COLORS: ["", "#ff6584", "#ffb020", "#28c76f", "#3ab0ff", "#9b6bff", "#ff8a5c"]
+};
+
+/* ============================================================
+   2. TELEGRAM WEBAPP INTEGRATION
+   ============================================================ */
+const TG = (function(){
+  const api = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+  let ready = false;
+  function init(){
+    if(!api) return;
+    try{
+      api.ready();
+      api.expand();
+      ready = true;
+      applyTheme();
+      api.onEvent && api.onEvent("themeChanged", applyTheme);
+      api.setHeaderColor && (function(){ try{ api.setHeaderColor("secondary_bg_color"); }catch(e){} })();
+    }catch(e){ console.warn("Telegram init failed", e); }
+  }
+  function applyTheme(){
+    if(!api) return;
+    try{
+      const p = api.themeParams || {};
+      const root = document.documentElement;
+      const map = {
+        "--bg": p.bg_color, "--bg-elevated": p.secondary_bg_color,
+        "--card-bg": p.bg_color, "--text": p.text_color,
+        "--text-secondary": p.hint_color, "--accent": p.button_color,
+        "--accent-text": p.button_text_color, "--border": p.hint_color
+      };
+      // Only apply telegram overrides if the user's appearance preference is "system"
+      if(AppState.settings.theme === "system"){
+        Object.keys(map).forEach(k=>{ if(map[k]) root.style.setProperty(k, map[k]); });
+        root.setAttribute("data-theme", api.colorScheme === "dark" ? "dark" : "light");
+      }
+    }catch(e){}
+  }
+  function clearOverrides(){
+    const root = document.documentElement;
+    ["--bg","--bg-elevated","--card-bg","--text","--text-secondary","--accent","--accent-text","--border"]
+      .forEach(k=>root.style.removeProperty(k));
+  }
+  function haptic(type){
+    if(!api || !api.HapticFeedback) return;
+    try{
+      if(type === "success" || type === "error" || type === "warning"){
+        api.HapticFeedback.notificationOccurred(type);
+      } else if(type === "rigid" || type === "soft" || type === "light" || type === "medium" || type === "heavy"){
+        api.HapticFeedback.impactOccurred(type);
+      } else {
+        api.HapticFeedback.selectionChanged();
+      }
+    }catch(e){}
+  }
+  function backButton(show, handler){
+    if(!api || !api.BackButton) return;
+    try{
+      api.BackButton.offClick(BackButtonState.lastHandler || function(){});
+      if(show){
+        api.BackButton.show();
+        api.BackButton.onClick(handler);
+        BackButtonState.lastHandler = handler;
+      } else {
+        api.BackButton.hide();
+      }
+    }catch(e){}
+  }
+  const BackButtonState = { lastHandler:null };
+  return { api, init, applyTheme, clearOverrides, haptic, backButton, get isAvailable(){ return !!api; } };
+})();
+
+/* ============================================================
+   3. APP STATE
+   ============================================================ */
+const AppState = {
+  notes: [],
+  folders: [],
+  settings: { theme:"system", defaultFolderId: CONFIG.UNCATEGORIZED_ID, sortOrder:"updatedDesc", firstLaunchDone:false },
+  currentView: "home",
+  viewStack: [],
+  searchQuery: "",
+  activeFolderFilter: "all",
+  editingNoteId: null,
+  editorDirty: false,
+  editorDraft: null,
+  autosaveTimer: null,
+  lastDeletedNoteSnapshot: null
+};
+
+/* ============================================================
+   4. INDEXEDDB LAYER
+   ============================================================ */
+let dbInstance = null;
+
+function openDatabase(){
+  return new Promise((resolve, reject)=>{
+    if(!window.indexedDB){ reject(new Error("IndexedDB is not supported in this browser.")); return; }
+    const req = indexedDB.open(CONFIG.DB_NAME, CONFIG.DB_VERSION);
+    req.onupgradeneeded = function(e){
+      const db = e.target.result;
+      if(!db.objectStoreNames.contains(CONFIG.STORE_NOTES)){
+        const notesStore = db.createObjectStore(CONFIG.STORE_NOTES, { keyPath:"id" });
+        notesStore.createIndex("updatedAt","updatedAt",{unique:false});
+        notesStore.createIndex("createdAt","createdAt",{unique:false});
+        notesStore.createIndex("folderId","folderId",{unique:false});
+        notesStore.createIndex("isFavorite","isFavorite",{unique:false});
+        notesStore.createIndex("isPinned","isPinned",{unique:false});
+        notesStore.createIndex("isDeleted","isDeleted",{unique:false});
+      }
+      if(!db.objectStoreNames.contains(CONFIG.STORE_FOLDERS)){
+        db.createObjectStore(CONFIG.STORE_FOLDERS, { keyPath:"id" });
+      }
+      if(!db.objectStoreNames.contains(CONFIG.STORE_SETTINGS)){
+        db.createObjectStore(CONFIG.STORE_SETTINGS, { keyPath:"id" });
+      }
+    };
+    req.onsuccess = function(e){ dbInstance = e.target.result; resolve(dbInstance); };
+    req.onerror = function(e){ reject(e.target.error || new Error("Failed to open database")); };
+    req.onblocked = function(){ reject(new Error("Database upgrade blocked by another tab.")); };
+  });
+}
+
+function tx(storeName, mode){
+  return dbInstance.transaction(storeName, mode).objectStore(storeName);
+}
+function reqToPromise(req){
+  return new Promise((resolve,reject)=>{
+    req.onsuccess = ()=>resolve(req.result);
+    req.onerror = ()=>reject(req.error);
+  });
+}
+const DB = {
+  getAll(store){ return reqToPromise(tx(store,"readonly").getAll()); },
+  get(store,id){ return reqToPromise(tx(store,"readonly").get(id)); },
+  put(store,val){ return reqToPromise(tx(store,"readwrite").put(val)); },
+  delete(store,id){ return reqToPromise(tx(store,"readwrite").delete(id)); },
+  clear(store){ return reqToPromise(tx(store,"readwrite").clear()); },
+  putMany(store, arr){
+    return new Promise((resolve,reject)=>{
+      if(!arr.length) return resolve();
+      const t = dbInstance.transaction(store,"readwrite");
+      const s = t.objectStore(store);
+      arr.forEach(v=>s.put(v));
+      t.oncomplete = ()=>resolve();
+      t.onerror = ()=>reject(t.error);
+    });
+  }
+};
+
+/* ============================================================
+   5. UTILITIES
+   ============================================================ */
+function generateId(prefix){
+  prefix = prefix || "id";
+  if(window.crypto && typeof crypto.randomUUID === "function"){
+    return prefix + "_" + crypto.randomUUID();
+  }
+  return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2,10);
+}
+function nowISO(){ return new Date().toISOString(); }
+function debounce(fn, ms){
+  let t=null;
+  return function(...args){ clearTimeout(t); t=setTimeout(()=>fn.apply(this,args), ms); };
+}
+function escapeRegExp(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+function countWords(str){
+  const trimmed = (str||"").trim();
+  if(!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+function relativeTime(iso){
+  const then = new Date(iso).getTime();
+  const now = Date.now();
+  const diffSec = Math.round((now-then)/1000);
+  if(diffSec < 10) return "Just now";
+  if(diffSec < 60) return diffSec + "s ago";
+  const diffMin = Math.round(diffSec/60);
+  if(diffMin < 60) return diffMin + "m ago";
+  const diffHr = Math.round(diffMin/60);
+  if(diffHr < 24) return diffHr + "h ago";
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(); yesterday.setDate(today.getDate()-1);
+  if(d.toDateString() === today.toDateString()) return "Today";
+  if(d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const diffDays = Math.round((now-then)/86400000);
+  if(diffDays < 7) return diffDays + "d ago";
+  return d.toLocaleDateString(undefined,{month:"short", day:"numeric", year: d.getFullYear()!==today.getFullYear() ? "numeric" : undefined});
+}
+function fullDate(iso){
+  return new Date(iso).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+function el(tag, attrs, children){
+  const node = document.createElement(tag);
+  if(attrs) Object.keys(attrs).forEach(k=>{
+    if(k === "class") node.className = attrs[k];
+    else if(k === "text") node.textContent = attrs[k];
+    else if(k.startsWith("on") && typeof attrs[k]==="function") node.addEventListener(k.slice(2), attrs[k]);
+    else node.setAttribute(k, attrs[k]);
+  });
+  (children||[]).forEach(c=>{ if(c) node.appendChild(c); });
+  return node;
+}
+function clearNode(node){ while(node.firstChild) node.removeChild(node.firstChild); }
+
+/* Safe highlighted text builder — never uses innerHTML with user content */
+function buildHighlightedFragment(text, query){
+  const frag = document.createDocumentFragment();
+  if(!query){ frag.appendChild(document.createTextNode(text)); return frag; }
+  const re = new RegExp(escapeRegExp(query),"ig");
+  let lastIndex = 0, match;
+  while((match = re.exec(text)) !== null){
+    if(match.index > lastIndex) frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    const mark = document.createElement("mark");
+    mark.textContent = match[0];
+    frag.appendChild(mark);
+    lastIndex = match.index + match[0].length;
+    if(re.lastIndex === match.index) re.lastIndex++;
+  }
+  if(lastIndex < text.length) frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+  return frag;
+}
+
+/* ============================================================
+   6. DATA SERVICES
+   ============================================================ */
+const NotesService = {
+  async loadAll(){ AppState.notes = await DB.getAll(CONFIG.STORE_NOTES); },
+  visible(){ return AppState.notes.filter(n=>!n.isDeleted); },
+  trashed(){ return AppState.notes.filter(n=>n.isDeleted); },
+  favorites(){ return this.visible().filter(n=>n.isFavorite); },
+  pinned(){ return this.visible().filter(n=>n.isPinned); },
+  byFolder(folderId){ return this.visible().filter(n=>n.folderId===folderId); },
+  getById(id){ return AppState.notes.find(n=>n.id===id); },
+  async create(partial){
+    const id = generateId("note");
+    const ts = nowISO();
+    const note = Object.assign({
+      id, title:"", content:"", folderId: AppState.settings.defaultFolderId || CONFIG.UNCATEGORIZED_ID,
+      createdAt: ts, updatedAt: ts, isPinned:0, isFavorite:0, isDeleted:0, deletedAt:null,
+      tags:[], color:"", wordCount:0, charCount:0
+    }, partial||{});
+    await DB.put(CONFIG.STORE_NOTES, note);
+    AppState.notes.unshift(note);
+    return note;
+  },
+  async update(id, patch){
+    const note = this.getById(id);
+    if(!note) return null;
+    Object.assign(note, patch, { updatedAt: nowISO() });
+    await DB.put(CONFIG.STORE_NOTES, note);
+    return note;
+  },
+  async softDelete(id){
+    const note = this.getById(id);
+    if(!note) return null;
+    AppState.lastDeletedNoteSnapshot = JSON.parse(JSON.stringify(note));
+    note.isDeleted = 1; note.deletedAt = nowISO(); note.updatedAt = nowISO();
+    await DB.put(CONFIG.STORE_NOTES, note);
+    return note;
+  },
+  async restore(id){
+    const note = this.getById(id);
+    if(!note) return null;
+    note.isDeleted = 0; note.deletedAt = null; note.updatedAt = nowISO();
+    await DB.put(CONFIG.STORE_NOTES, note);
+    return note;
+  },
+  async permanentDelete(id){
+    await DB.delete(CONFIG.STORE_NOTES, id);
+    AppState.notes = AppState.notes.filter(n=>n.id!==id);
+  },
+  async emptyTrash(){
+    const trashed = this.trashed();
+    for(const n of trashed) await DB.delete(CONFIG.STORE_NOTES, n.id);
+    AppState.notes = AppState.notes.filter(n=>!n.isDeleted);
+  },
+  async undoLastDelete(){
+    if(!AppState.lastDeletedNoteSnapshot) return null;
+    const snap = AppState.lastDeletedNoteSnapshot;
+    const note = this.getById(snap.id);
+    if(note){
+      note.isDeleted = 0; note.deletedAt = null;
+      await DB.put(CONFIG.STORE_NOTES, note);
+    }
+    AppState.lastDeletedNoteSnapshot = null;
+    return note;
+  }
+};
+
+const FoldersService = {
+  async loadAll(){
+    AppState.folders = await DB.getAll(CONFIG.STORE_FOLDERS);
+    if(!AppState.folders.find(f=>f.id===CONFIG.UNCATEGORIZED_ID)){
+      const f = { id: CONFIG.UNCATEGORIZED_ID, name:"Uncategorized", createdAt: nowISO(), isDefault:true };
+      await DB.put(CONFIG.STORE_FOLDERS, f);
+      AppState.folders.unshift(f);
+    }
+  },
+  getById(id){ return AppState.folders.find(f=>f.id===id); },
+  async create(name){
+    const folder = { id: generateId("folder"), name: name.trim().slice(0,60) || "Untitled Folder", createdAt: nowISO() };
+    await DB.put(CONFIG.STORE_FOLDERS, folder);
+    AppState.folders.push(folder);
+    return folder;
+  },
+  async rename(id, name){
+    const f = this.getById(id);
+    if(!f || f.id===CONFIG.UNCATEGORIZED_ID) return null;
+    f.name = name.trim().slice(0,60) || f.name;
+    await DB.put(CONFIG.STORE_FOLDERS, f);
+    return f;
+  },
+  async remove(id){
+    if(id===CONFIG.UNCATEGORIZED_ID) return;
+    const affected = AppState.notes.filter(n=>n.folderId===id);
+    for(const n of affected){ n.folderId = CONFIG.UNCATEGORIZED_ID; n.updatedAt = nowISO(); await DB.put(CONFIG.STORE_NOTES,n); }
+    await DB.delete(CONFIG.STORE_FOLDERS, id);
+    AppState.folders = AppState.folders.filter(f=>f.id!==id);
+  },
+  noteCount(id){ return AppState.notes.filter(n=>n.folderId===id && !n.isDeleted).length; }
+};
+
+const SettingsService = {
+  async load(){
+    const rec = await DB.get(CONFIG.STORE_SETTINGS, "app");
+    if(rec) AppState.settings = Object.assign(AppState.settings, rec);
+    else await this.save();
+  },
+  async save(){
+    const rec = Object.assign({ id:"app" }, AppState.settings);
+    await DB.put(CONFIG.STORE_SETTINGS, rec);
+  }
+};
+
+/* ============================================================
+   7. TOASTS
+   ============================================================ */
+function showToast(message, opts){
+  opts = opts || {};
+  const container = document.getElementById("toastContainer");
+  const toast = el("div",{class:"toast"});
+  const icon = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  icon.setAttribute("viewBox","0 0 24 24"); icon.setAttribute("fill","none");
+  icon.setAttribute("stroke","currentColor"); icon.setAttribute("stroke-width","2");
+  icon.setAttribute("stroke-linecap","round"); icon.classList.add("toast-icon");
+  icon.innerHTML = opts.danger ? '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>'
+    : '<path d="M20 6L9 17l-5-5"/>';
+  toast.appendChild(icon);
+  toast.appendChild(el("span",{text:message}));
+  if(opts.actionLabel){
+    const btn = el("button",{class:"toast-action", text:opts.actionLabel, onclick:()=>{
+      opts.onAction && opts.onAction();
+      dismiss();
+    }});
+    toast.appendChild(btn);
+  }
+  container.appendChild(toast);
+  let dismissed = false;
+  function dismiss(){
+    if(dismissed) return; dismissed = true;
+    toast.classList.add("leaving");
+    setTimeout(()=>toast.remove(), 220);
+  }
+  setTimeout(dismiss, opts.duration || 3200);
+}
+
+/* ============================================================
+   8. MODAL / CONFIRM DIALOG SYSTEM
+   ============================================================ */
+const ModalOverlay = document.getElementById("modalOverlay");
+const ModalSheet = document.getElementById("modalSheet");
+function closeModal(){
+  ModalOverlay.classList.remove("active");
+  ModalOverlay.classList.remove("center");
+  clearNode(ModalSheet);
+}
+ModalOverlay.addEventListener("click", (e)=>{ if(e.target === ModalOverlay) closeModal(); });
+
+function showConfirm({title, desc, confirmText, cancelText, danger}){
+  return new Promise((resolve)=>{
+    clearNode(ModalSheet);
+    ModalOverlay.classList.add("center");
+    ModalSheet.appendChild(el("div",{class:"modal-title", text:title}));
+    if(desc) ModalSheet.appendChild(el("div",{class:"modal-desc", text:desc}));
+    const actions = el("div",{class:"modal-actions"});
+    const cancelBtn = el("button",{class:"btn btn-ghost", text: cancelText||"Cancel", onclick:()=>{ closeModal(); resolve(false); }});
+    const confirmBtn = el("button",{class:"btn " + (danger?"btn-danger":"btn-primary"), text: confirmText||"Confirm", onclick:()=>{ closeModal(); resolve(true); }});
+    actions.appendChild(cancelBtn); actions.appendChild(confirmBtn);
+    ModalSheet.appendChild(actions);
+    ModalOverlay.classList.add("active");
+  });
+}
+
+function showSheet(buildFn){
+  clearNode(ModalSheet);
+  ModalOverlay.classList.remove("center");
+  ModalSheet.appendChild(el("div",{class:"sheet-handle"}));
+  buildFn(ModalSheet);
+  ModalOverlay.classList.add("active");
+}
+
+/* ============================================================
+   9. RENDERING — NOTE CARD BUILDER
+   ============================================================ */
+function buildNoteCard(note, opts){
+  opts = opts || {};
+  const folder = FoldersService.getById(note.folderId);
+  const card = el("div",{class:"note-card", role:"button", tabindex:"0"});
+  if(note.color) card.style.setProperty("--note-color", note.color);
+  card.addEventListener("click", ()=>openEditor(note.id));
+  card.addEventListener("keydown",(e)=>{ if(e.key==="Enter") openEditor(note.id); });
+
+  const top = el("div",{class:"note-card-top"});
+  const title = el("div",{class:"note-title"});
+  title.appendChild(buildHighlightedFragment(note.title || "Untitled Note", opts.query));
+  top.appendChild(title);
+  const badges = el("div",{class:"note-badges"});
+  if(note.isPinned){
+    const s = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    s.setAttribute("viewBox","0 0 24 24"); s.setAttribute("fill","currentColor"); s.classList.add("pin-badge");
+    s.innerHTML = '<path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6z"/>';
+    badges.appendChild(s);
+  }
+  if(note.isFavorite){
+    const s = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    s.setAttribute("viewBox","0 0 24 24"); s.setAttribute("fill","currentColor"); s.classList.add("fav-badge");
+    s.innerHTML = '<path d="M12 21s-7-4.35-9.5-8.5C.7 8.6 2.7 5 6.2 5c2 0 3.4 1 5.8 3.6C14.4 6 15.8 5 17.8 5c3.5 0 5.5 3.6 3.7 7.5C19 16.65 12 21 12 21z"/>';
+    badges.appendChild(s);
+  }
+  top.appendChild(badges);
+  card.appendChild(top);
+
+  if(note.content){
+    const preview = el("div",{class:"note-preview"});
+    preview.appendChild(buildHighlightedFragment(note.content.slice(0,220), opts.query));
+    card.appendChild(preview);
+  }
+
+  const meta = el("div",{class:"note-meta"});
+  meta.appendChild(el("span",{text: relativeTime(note.updatedAt)}));
+  if(folder && folder.id !== CONFIG.UNCATEGORIZED_ID && !opts.hideFolder){
+    meta.appendChild(el("span",{class:"dot"}));
+    meta.appendChild(el("span",{class:"folder-chip", text: folder.name}));
+  }
+  if(note.tags && note.tags.length){
+    meta.appendChild(el("span",{class:"dot"}));
+    meta.appendChild(el("span",{text: note.tags.slice(0,3).map(t=>"#"+t).join(" ")}));
+  }
+  card.appendChild(meta);
+  return card;
+}
+
+function buildEmptyState({icon, title, desc, actionLabel, onAction}){
+  const wrap = el("div",{class:"empty-state"});
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 120 120"); svg.setAttribute("fill","none");
+  svg.innerHTML = icon;
+  wrap.appendChild(svg);
+  wrap.appendChild(el("div",{class:"empty-title", text:title}));
+  if(desc) wrap.appendChild(el("div",{class:"empty-desc", text:desc}));
+  if(actionLabel){
+    wrap.appendChild(el("button",{class:"btn btn-primary", text:actionLabel, onclick:onAction}));
+  }
+  return wrap;
+}
+
+const EmptyIcons = {
+  notes: '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="3" opacity=".25"/><rect x="38" y="34" width="44" height="56" rx="6" stroke="currentColor" stroke-width="3"/><path d="M48 50h24M48 62h24M48 74h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  favorites: '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M60 84s-22-13.6-29.6-26.3C25 48 28.4 38 37 38c6.2 0 10.6 3 15.9 11.2C58.2 41 62.6 38 68.8 38c8.7 0 12 10 6.8 19.7C83 70.4 60 84 60 84z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>',
+  search: '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="3" opacity=".25"/><circle cx="54" cy="54" r="18" stroke="currentColor" stroke-width="3"/><path d="M67 67l14 14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  trash: '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M40 46h40M50 46v-6a4 4 0 014-4h12a4 4 0 014 4v6m8 0l-3 34a5 5 0 01-5 5H50a5 5 0 01-5-5l-3-34h36z" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  folder: '<circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M36 46a4 4 0 014-4h12l6 6h26a4 4 0 014 4v22a4 4 0 01-4 4H40a4 4 0 01-4-4V46z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>'
+};
+
+/* ============================================================
+   10. VIEW RENDERING
+   ============================================================ */
+function greetingText(){
+  const h = new Date().getHours();
+  if(h < 5) return "Still up?";
+  if(h < 12) return "Good morning";
+  if(h < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function renderHome(){
+  const wrap = document.getElementById("homeGreeting");
+  clearNode(wrap);
+  wrap.appendChild(el("div",{class:"greeting", text: greetingText()}));
+  const visible = NotesService.visible();
+  wrap.appendChild(el("div",{class:"greeting-sub", text: visible.length ? `You have ${visible.length} note${visible.length===1?"":"s"}` : "Let's capture your first thought"}));
+
+  const pinnedWrap = document.getElementById("homePinnedWrap");
+  clearNode(pinnedWrap);
+  const pinned = NotesService.pinned().sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));
+  if(pinned.length){
+    pinnedWrap.appendChild(el("div",{class:"section-title", text:"Pinned"}));
+    const hscroll = el("div",{class:"hscroll"});
+    pinned.forEach(n=>{
+      const card = buildNoteCard(n,{hideFolder:false});
+      card.classList.add("pinned-card");
+      card.classList.remove("note-card");
+      hscroll.appendChild(card);
+    });
+    pinnedWrap.appendChild(hscroll);
+  }
+
+  const recentWrap = document.getElementById("homeRecentList");
+  clearNode(recentWrap);
+  const recent = visible.slice().sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt)).slice(0,6);
+  document.getElementById("recentCount").textContent = visible.length ? `(${visible.length})` : "";
+  if(!recent.length){
+    recentWrap.appendChild(buildEmptyState({
+      icon: EmptyIcons.notes, title:"No notes yet",
+      desc:"Tap the + button to write your first note. It stays private, right here on your device.",
+      actionLabel:"Create Note", onAction: ()=>openEditor(null)
+    }));
+  } else {
+    recent.forEach(n=>recentWrap.appendChild(buildNoteCard(n)));
+  }
+
+  const foldersGrid = document.getElementById("homeFoldersGrid");
+  clearNode(foldersGrid);
+  AppState.folders.forEach(f=>{
+    const count = FoldersService.noteCount(f.id);
+    const card = el("div",{class:"folder-card", onclick:()=>{
+      AppState.activeFolderFilter = f.id;
+      switchView("notes");
+    }});
+    const iconWrap = el("div",{class:"folder-icon"});
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 24 24"); svg.setAttribute("fill","none"); svg.setAttribute("stroke","currentColor"); svg.setAttribute("stroke-width","2");
+    svg.innerHTML = '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>';
+    iconWrap.appendChild(svg);
+    card.appendChild(iconWrap);
+    card.appendChild(el("div",{class:"folder-name", text:f.name}));
+    card.appendChild(el("div",{class:"folder-count", text:`${count} note${count===1?"":"s"}`}));
+    foldersGrid.appendChild(card);
+  });
+  const addFolderCard = el("div",{class:"folder-card", style:"align-items:center;justify-content:center;text-align:center;", onclick:openCreateFolderSheet});
+  const plusWrap = el("div",{class:"folder-icon"});
+  const plusSvg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  plusSvg.setAttribute("viewBox","0 0 24 24"); plusSvg.setAttribute("fill","none"); plusSvg.setAttribute("stroke","currentColor"); plusSvg.setAttribute("stroke-width","2"); plusSvg.setAttribute("stroke-linecap","round");
+  plusSvg.innerHTML = '<path d="M12 5v14M5 12h14"/>';
+  plusWrap.appendChild(plusSvg);
+  addFolderCard.appendChild(plusWrap);
+  addFolderCard.appendChild(el("div",{class:"folder-name", text:"New Folder"}));
+  foldersGrid.appendChild(addFolderCard);
+}
+
+function getFilteredSortedNotes(){
+  let list = NotesService.visible();
+  if(AppState.activeFolderFilter !== "all"){
+    list = list.filter(n=>n.folderId === AppState.activeFolderFilter);
+  }
+  const q = AppState.searchQuery.trim().toLowerCase();
+  if(q){
+    list = list.filter(n=>{
+      return (n.title||"").toLowerCase().includes(q) ||
+             (n.content||"").toLowerCase().includes(q) ||
+             (n.tags||[]).some(t=>t.toLowerCase().includes(q));
+    });
+  }
+  const sort = AppState.settings.sortOrder || "updatedDesc";
+  list = list.slice().sort((a,b)=>{
+    if(a.isPinned !== b.isPinned) return b.isPinned - a.isPinned;
+    if(sort==="updatedDesc") return new Date(b.updatedAt)-new Date(a.updatedAt);
+    if(sort==="createdDesc") return new Date(b.createdAt)-new Date(a.createdAt);
+    if(sort==="az") return (a.title||"Untitled Note").localeCompare(b.title||"Untitled Note");
+    if(sort==="za") return (b.title||"Untitled Note").localeCompare(a.title||"Untitled Note");
+    return 0;
+  });
+  return list;
+}
+
+function renderFolderFilterChips(){
+  const row = document.getElementById("folderFilterRow");
+  clearNode(row);
+  const allChip = el("div",{class:"chip"+(AppState.activeFolderFilter==="all"?" active":""), text:"All", onclick:()=>{ AppState.activeFolderFilter="all"; renderNotesView(); }});
+  row.appendChild(allChip);
+  AppState.folders.forEach(f=>{
+    const chip = el("div",{class:"chip"+(AppState.activeFolderFilter===f.id?" active":""), text:f.name, onclick:()=>{ AppState.activeFolderFilter=f.id; renderNotesView(); }});
+    row.appendChild(chip);
+  });
+}
+
+function renderNotesView(){
+  renderFolderFilterChips();
+  document.getElementById("sortSelect").value = AppState.settings.sortOrder;
+  const list = getFilteredSortedNotes();
+  const wrap = document.getElementById("notesListWrap");
+  clearNode(wrap);
+  const searchMeta = document.getElementById("searchMeta");
+  if(AppState.searchQuery.trim()){
+    searchMeta.classList.remove("hidden");
+    searchMeta.textContent = `${list.length} result${list.length===1?"":"s"} for "${AppState.searchQuery.trim()}"`;
+  } else {
+    searchMeta.classList.add("hidden");
+  }
+  if(!list.length){
+    if(AppState.searchQuery.trim()){
+      wrap.appendChild(buildEmptyState({icon:EmptyIcons.search, title:"No matching notes", desc:"Try a different search term or check another folder."}));
+    } else {
+      wrap.appendChild(buildEmptyState({icon:EmptyIcons.notes, title:"No notes here yet", desc:"Notes you create will show up in this list.", actionLabel:"Create Note", onAction:()=>openEditor(null)}));
+    }
+    return;
+  }
+  list.forEach(n=>wrap.appendChild(buildNoteCard(n,{query:AppState.searchQuery.trim()})));
+}
+
+function renderFavoritesView(){
+  const list = NotesService.favorites().sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt));
+  const wrap = document.getElementById("favoritesListWrap");
+  clearNode(wrap);
+  if(!list.length){
+    wrap.appendChild(buildEmptyState({icon:EmptyIcons.favorites, title:"No favorites yet", desc:"Tap the heart icon inside a note to add it here."}));
+    return;
+  }
+  list.forEach(n=>wrap.appendChild(buildNoteCard(n)));
+}
+
+function renderTrashView(){
+  const list = NotesService.trashed().sort((a,b)=>new Date(b.deletedAt||b.updatedAt)-new Date(a.deletedAt||a.updatedAt));
+  const wrap = document.getElementById("trashListWrap");
+  clearNode(wrap);
+  document.getElementById("btnEmptyTrash").disabled = list.length===0;
+  if(!list.length){
+    wrap.appendChild(buildEmptyState({icon:EmptyIcons.trash, title:"Trash is empty", desc:"Deleted notes will appear here before being permanently removed."}));
+    return;
+  }
+  list.forEach(n=>{
+    const card = el("div",{class:"note-card"});
+    const top = el("div",{class:"note-card-top"});
+    top.appendChild(el("div",{class:"note-title", text:n.title||"Untitled Note"}));
+    top.appendChild(el("div",{class:"note-meta",text:"Deleted " + relativeTime(n.deletedAt||n.updatedAt)}));
+    card.appendChild(top);
+    if(n.content) card.appendChild(el("div",{class:"note-preview", text:n.content.slice(0,140)}));
+    const actions = el("div",{style:"display:flex;gap:8px;margin-top:6px;"});
+    actions.appendChild(el("button",{class:"btn btn-secondary btn-sm", text:"Restore", onclick: async ()=>{
+      await NotesService.restore(n.id); TG.haptic("success"); showToast("Note restored"); refreshAll();
+    }}));
+    actions.appendChild(el("button",{class:"btn btn-danger-soft btn-sm", text:"Delete Forever", onclick: async ()=>{
+      const ok = await showConfirm({title:"Delete permanently?", desc:"This note will be removed forever and cannot be recovered.", confirmText:"Delete Forever", danger:true});
+      if(ok){ await NotesService.permanentDelete(n.id); TG.haptic("warning"); showToast("Note permanently deleted"); refreshAll(); }
+    }}));
+    card.appendChild(actions);
+    wrap.appendChild(card);
+  });
+}
+
+function renderSettingsView(){
+  const seg = document.getElementById("themeSegmented");
+  Array.from(seg.children).forEach(btn=>{
+    btn.classList.toggle("active", btn.dataset.theme === AppState.settings.theme);
+  });
+  const defFolder = FoldersService.getById(AppState.settings.defaultFolderId);
+  document.getElementById("defaultFolderName").textContent = defFolder ? defFolder.name : "Uncategorized";
+  const sortLabels = {updatedDesc:"Recently updated", createdDesc:"Recently created", az:"A – Z", za:"Z – A"};
+  document.getElementById("defaultSortName").textContent = sortLabels[AppState.settings.sortOrder] || "Recently updated";
+  document.getElementById("folderCountSub").textContent = `${AppState.folders.length} folder${AppState.folders.length===1?"":"s"}`;
+  document.getElementById("trashCountSub").textContent = `${NotesService.trashed().length} items`;
+
+  const stats = [
+    {label:"Notes", value: NotesService.visible().length},
+    {label:"Folders", value: AppState.folders.length},
+    {label:"Favorites", value: NotesService.favorites().length},
+    {label:"Trash", value: NotesService.trashed().length}
+  ];
+  const grid = document.getElementById("statGrid");
+  clearNode(grid);
+  stats.forEach(s=>{
+    const box = el("div",{class:"stat-box"});
+    box.appendChild(el("div",{class:"stat-num", text:String(s.value)}));
+    box.appendChild(el("div",{class:"stat-label", text:s.label}));
+    grid.appendChild(box);
+  });
+}
+
+function refreshAll(){
+  renderHome();
+  renderNotesView();
+  renderFavoritesView();
+  renderTrashView();
+  renderSettingsView();
+  updateWelcomeVisibility();
+}
+
+/* ============================================================
+   11. NAVIGATION
+   ============================================================ */
+const VIEW_IDS = ["home","notes","favorites","settings","trash","welcome"];
+function switchView(viewName, opts){
+  opts = opts || {};
+  VIEW_IDS.forEach(v=>{
+    const node = document.getElementById("view-"+v);
+    if(node) node.classList.toggle("active", v===viewName);
+  });
+  AppState.currentView = viewName;
+  document.querySelectorAll(".nav-item").forEach(btn=>{
+    btn.classList.toggle("active", btn.dataset.view === viewName);
+  });
+  const bottomNav = document.getElementById("bottomNav");
+  const fab = document.getElementById("fabNewNote");
+  const isTopLevel = ["home","notes","favorites","settings"].includes(viewName);
+  bottomNav.style.display = isTopLevel ? "flex" : "none";
+  fab.style.display = (viewName==="home" || viewName==="notes" || viewName==="favorites") ? "flex" : "none";
+  document.getElementById("headerTitle").textContent = {
+    home:"TeleNotes", notes:"All Notes", favorites:"Favorites", settings:"Settings", trash:"Trash", welcome:"TeleNotes"
+  }[viewName] || "TeleNotes";
+
+  if(!opts.skipRender){
+    if(viewName==="home") renderHome();
+    if(viewName==="notes") renderNotesView();
+    if(viewName==="favorites") renderFavoritesView();
+    if(viewName==="settings") renderSettingsView();
+    if(viewName==="trash") renderTrashView();
+  }
+  updateBackButton();
+  window.scrollTo(0,0);
+}
+function updateBackButton(){
+  const isSub = AppState.currentView === "trash";
+  const editorOpen = document.getElementById("editorOverlay").classList.contains("active");
+  if(editorOpen){
+    TG.backButton(true, ()=>{ closeEditor(); });
+  } else if(isSub){
+    TG.backButton(true, ()=>{ switchView("settings"); });
+  } else {
+    TG.backButton(false, ()=>{});
+  }
+}
+function updateWelcomeVisibility(){
+  const hasAny = AppState.notes.length > 0 || AppState.settings.firstLaunchDone;
+  if(!hasAny){
+    switchView("welcome");
+  } else if(AppState.currentView === "welcome"){
+    switchView("home");
+  }
+}
+
+/* ============================================================
+   12. NOTE EDITOR
+   ============================================================ */
+const editorOverlay = document.getElementById("editorOverlay");
+const editorTitleInput = document.getElementById("editorTitleInput");
+const editorContentInput = document.getElementById("editorContentInput");
+const tagInput = document.getElementById("tagInput");
+const tagsRow = document.getElementById("tagsRow");
+const saveStatusEl = document.getElementById("saveStatus");
+const editorFooterMeta = document.getElementById("editorFooterMeta");
+
+function openEditor(noteId){
+  let note;
+  if(noteId){
+    note = NotesService.getById(noteId);
+    if(!note) return;
+  } else {
+    note = null;
+  }
+  AppState.editingNoteId = noteId;
+  AppState.editorDraft = note ? JSON.parse(JSON.stringify(note)) : {
+    id:null, title:"", content:"", folderId: AppState.settings.defaultFolderId || CONFIG.UNCATEGORIZED_ID,
+    createdAt: nowISO(), updatedAt: nowISO(), isPinned:0, isFavorite:0, isDeleted:0, tags:[], color:"", wordCount:0, charCount:0
+  };
+  editorTitleInput.value = AppState.editorDraft.title || "";
+  editorContentInput.value = AppState.editorDraft.content || "";
+  renderTagsRow();
+  renderColorDots();
+  updateToolStates();
+  updateEditorFooterMeta();
+  saveStatusEl.textContent = "";
+  editorOverlay.classList.add("active");
+  updateBackButton();
+  setTimeout(()=>{ if(!AppState.editorDraft.title) editorTitleInput.focus(); }, 260);
+}
+
+function closeEditor(){
+  flushAutosave(true);
+  editorOverlay.classList.remove("active");
+  AppState.editingNoteId = null;
+  AppState.editorDraft = null;
+  updateBackButton();
+  refreshAll();
+}
+
+function renderTagsRow(){
+  Array.from(tagsRow.querySelectorAll(".tag-pill")).forEach(p=>p.remove());
+  (AppState.editorDraft.tags||[]).forEach(tag=>{
+    const pill = el("span",{class:"tag-pill"});
+    pill.appendChild(el("span",{text:"#"+tag}));
+    const btn = el("button",{"aria-label":"Remove tag"});
+    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+    btn.addEventListener("click", ()=>{
+      AppState.editorDraft.tags = AppState.editorDraft.tags.filter(t=>t!==tag);
+      renderTagsRow(); scheduleAutosave();
+    });
+    pill.appendChild(btn);
+    tagsRow.insertBefore(pill, tagInput);
+  });
+}
+
+tagInput.addEventListener("keydown",(e)=>{
+  if(e.key === "Enter" || e.key===","){
+    e.preventDefault();
+    const val = tagInput.value.trim().replace(/^#/,"").slice(0,24);
+    if(val && !(AppState.editorDraft.tags||[]).includes(val)){
+      AppState.editorDraft.tags = (AppState.editorDraft.tags||[]).concat(val);
+      renderTagsRow();
+      scheduleAutosave();
+    }
+    tagInput.value = "";
+  } else if(e.key === "Backspace" && !tagInput.value && (AppState.editorDraft.tags||[]).length){
+    AppState.editorDraft.tags.pop();
+    renderTagsRow();
+    scheduleAutosave();
+  }
+});
+
+function renderColorDots(){
+  const wrap = document.getElementById("colorDots");
+  clearNode(wrap);
+  CONFIG.NOTE_COLORS.forEach(c=>{
+    const dot = el("div",{class:"color-dot"+(AppState.editorDraft.color===c?" active":""), "aria-label":"Note color", role:"button"});
+    dot.style.background = c || "var(--border)";
+    dot.addEventListener("click", ()=>{
+      AppState.editorDraft.color = c;
+      renderColorDots();
+      TG.haptic();
+      scheduleAutosave();
+    });
+    wrap.appendChild(dot);
+  });
+}
+
+function updateToolStates(){
+  document.getElementById("toolPin").classList.toggle("active", !!AppState.editorDraft.isPinned);
+  document.getElementById("toolFav").classList.toggle("fav-on", !!AppState.editorDraft.isFavorite);
+  const folder = FoldersService.getById(AppState.editorDraft.folderId);
+  document.getElementById("toolFolderLabel").textContent = folder ? folder.name : "Uncategorized";
+}
+
+function updateEditorFooterMeta(){
+  const words = countWords(editorContentInput.value);
+  const chars = editorContentInput.value.length;
+  const created = AppState.editorDraft.id ? fullDate(AppState.editorDraft.createdAt) : "New note";
+  editorFooterMeta.textContent = `${words} word${words===1?"":"s"} · ${chars} character${chars===1?"":"s"} · Created ${created}`;
+}
+
+function scheduleAutosave(){
+  AppState.editorDirty = true;
+  saveStatusEl.innerHTML = "";
+  saveStatusEl.appendChild(el("span",{class:"dot-pulse"}));
+  saveStatusEl.appendChild(document.createTextNode(" Saving…"));
+  clearTimeout(AppState.autosaveTimer);
+  AppState.autosaveTimer = setTimeout(()=>flushAutosave(false), CONFIG.AUTOSAVE_DEBOUNCE_MS);
+}
+
+async function flushAutosave(immediate){
+  if(!AppState.editorDraft) return;
+  if(!AppState.editorDirty && !immediate) return;
+  clearTimeout(AppState.autosaveTimer);
+  const draft = AppState.editorDraft;
+  draft.title = editorTitleInput.value.trim();
+  draft.content = editorContentInput.value;
+  draft.wordCount = countWords(draft.content);
+  draft.charCount = draft.content.length;
+
+  const isEmpty = !draft.title && !draft.content.trim() && !(draft.tags&&draft.tags.length);
+  if(!draft.id){
+    if(isEmpty){ AppState.editorDirty=false; return; } // don't create empty notes
+    const created = await NotesService.create({
+      title: draft.title || "", content: draft.content, folderId: draft.folderId,
+      isPinned: draft.isPinned?1:0, isFavorite: draft.isFavorite?1:0, tags: draft.tags||[],
+      color: draft.color||"", wordCount: draft.wordCount, charCount: draft.charCount
+    });
+    draft.id = created.id;
+    AppState.editingNoteId = created.id;
+  } else {
+    if(isEmpty){
+      await NotesService.softDelete(draft.id);
+    } else {
+      await NotesService.update(draft.id, {
+        title: draft.title, content: draft.content, folderId: draft.folderId,
+        isPinned: draft.isPinned?1:0, isFavorite: draft.isFavorite?1:0, tags: draft.tags||[],
+        color: draft.color||"", wordCount: draft.wordCount, charCount: draft.charCount
+      });
+    }
+  }
+  AppState.editorDirty = false;
+  saveStatusEl.textContent = "Saved";
+  updateEditorFooterMeta();
+}
+
+editorTitleInput.addEventListener("input", scheduleAutosave);
+editorContentInput.addEventListener("input", ()=>{ scheduleAutosave(); updateEditorFooterMeta(); });
+
+document.getElementById("toolPin").addEventListener("click", ()=>{
+  AppState.editorDraft.isPinned = AppState.editorDraft.isPinned ? 0 : 1;
+  updateToolStates(); TG.haptic("light"); scheduleAutosave();
+});
+document.getElementById("toolFav").addEventListener("click", ()=>{
+  AppState.editorDraft.isFavorite = AppState.editorDraft.isFavorite ? 0 : 1;
+  updateToolStates(); TG.haptic("light"); scheduleAutosave();
+  showToast(AppState.editorDraft.isFavorite ? "Added to favorites" : "Removed from favorites");
+});
+document.getElementById("toolFolder").addEventListener("click", ()=>{
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Move to Folder"}));
+    AppState.folders.forEach(f=>{
+      const row = el("div",{class:"option-row", onclick:()=>{
+        AppState.editorDraft.folderId = f.id;
+        updateToolStates(); closeModal(); scheduleAutosave();
+      }});
+      const iconWrap = el("div",{class:"opt-icon"});
+      iconWrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>';
+      row.appendChild(iconWrap);
+      row.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:f.name})]));
+      row.appendChild(el("div",{class:"radio-dot"+(AppState.editorDraft.folderId===f.id?" checked":"")}));
+      sheet.appendChild(row);
+    });
+  });
+});
+document.getElementById("btnEditorClose").addEventListener("click", closeEditor);
+document.getElementById("btnEditorDelete").addEventListener("click", async ()=>{
+  if(!AppState.editorDraft.id){ closeEditor(); return; }
+  const ok = await showConfirm({title:"Move note to Trash?", desc:"You can restore it later from the Trash.", confirmText:"Move to Trash", danger:true});
+  if(!ok) return;
+  await NotesService.softDelete(AppState.editorDraft.id);
+  TG.haptic("warning");
+  const deletedId = AppState.editorDraft.id;
+  closeEditor();
+  showToast("Note moved to Trash", {
+    actionLabel:"UNDO",
+    onAction: async ()=>{ await NotesService.restore(deletedId); TG.haptic("success"); refreshAll(); showToast("Note restored"); }
+  });
+});
+
+/* ============================================================
+   13. FOLDER MANAGEMENT
+   ============================================================ */
+function openCreateFolderSheet(){
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"New Folder"}));
+    const input = el("input",{class:"text-field", type:"text", placeholder:"Folder name", maxlength:"60"});
+    input.style.marginBottom = "16px";
+    sheet.appendChild(input);
+    const actions = el("div",{class:"modal-actions"});
+    actions.appendChild(el("button",{class:"btn btn-ghost", text:"Cancel", onclick:closeModal}));
+    actions.appendChild(el("button",{class:"btn btn-primary", text:"Create", onclick: async ()=>{
+      const name = input.value.trim();
+      if(!name) return;
+      await FoldersService.create(name);
+      TG.haptic("success");
+      closeModal();
+      showToast("Folder created");
+      refreshAll();
+    }}));
+    sheet.appendChild(actions);
+    setTimeout(()=>input.focus(), 200);
+  });
+}
+
+function openManageFoldersSheet(){
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Manage Folders"}));
+    AppState.folders.forEach(f=>{
+      const row = el("div",{class:"option-row"});
+      const iconWrap = el("div",{class:"opt-icon"});
+      iconWrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>';
+      row.appendChild(iconWrap);
+      row.appendChild(el("div",{class:"opt-text"},[
+        el("div",{class:"opt-title", text:f.name}),
+        el("div",{class:"opt-sub", text:`${FoldersService.noteCount(f.id)} notes`})
+      ]));
+      if(f.id !== CONFIG.UNCATEGORIZED_ID){
+        const editBtn = el("button",{class:"icon-btn small", "aria-label":"Rename folder"});
+        editBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>';
+        editBtn.addEventListener("click",(e)=>{ e.stopPropagation(); closeModal(); openRenameFolderSheet(f.id); });
+        row.appendChild(editBtn);
+        const delBtn = el("button",{class:"icon-btn small", "aria-label":"Delete folder"});
+        delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z"/></svg>';
+        delBtn.addEventListener("click", async (e)=>{
+          e.stopPropagation(); closeModal();
+          const ok = await showConfirm({title:`Delete "${f.name}"?`, desc:"Notes inside will be moved to Uncategorized, not deleted.", confirmText:"Delete Folder", danger:true});
+          if(ok){ await FoldersService.remove(f.id); TG.haptic("warning"); showToast("Folder deleted"); refreshAll(); }
+        });
+        row.appendChild(delBtn);
+      }
+      sheet.appendChild(row);
+    });
+    const addRow = el("div",{class:"option-row", onclick:()=>{ closeModal(); openCreateFolderSheet(); }});
+    const addIcon = el("div",{class:"opt-icon"});
+    addIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+    addRow.appendChild(addIcon);
+    addRow.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:"Create new folder"})]));
+    sheet.appendChild(addRow);
+  });
+}
+function openRenameFolderSheet(folderId){
+  const f = FoldersService.getById(folderId);
+  if(!f) return;
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Rename Folder"}));
+    const input = el("input",{class:"text-field", type:"text", value:f.name, maxlength:"60"});
+    input.style.marginBottom = "16px";
+    sheet.appendChild(input);
+    const actions = el("div",{class:"modal-actions"});
+    actions.appendChild(el("button",{class:"btn btn-ghost", text:"Cancel", onclick:closeModal}));
+    actions.appendChild(el("button",{class:"btn btn-primary", text:"Save", onclick: async ()=>{
+      await FoldersService.rename(folderId, input.value);
+      closeModal(); showToast("Folder renamed"); refreshAll();
+    }}));
+    sheet.appendChild(actions);
+    setTimeout(()=>{ input.focus(); input.select(); }, 200);
+  });
+}
+
+/* ============================================================
+   14. BACKUP / RESTORE
+   ============================================================ */
+function pad2(n){ return String(n).padStart(2,"0"); }
+async function exportBackup(){
+  const settingsRec = Object.assign({id:"app"}, AppState.settings);
+  const payload = {
+    app: CONFIG.APP_NAME,
+    backupVersion: CONFIG.BACKUP_VERSION,
+    exportedAt: nowISO(),
+    notes: AppState.notes,
+    folders: AppState.folders,
+    settings: settingsRec
+  };
+  const json = JSON.stringify(payload, null, 2);
+  const blob = new Blob([json], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const d = new Date();
+  const filename = `telenotes-backup-${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}.json`;
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  TG.haptic("success");
+  showToast("Backup exported");
+}
+
+function validateBackup(obj){
+  const errors = [];
+  if(!obj || typeof obj !== "object") errors.push("File is not a valid JSON object.");
+  else{
+    if(!Array.isArray(obj.notes)) errors.push("Missing or invalid 'notes' array.");
+    if(!Array.isArray(obj.folders)) errors.push("Missing or invalid 'folders' array.");
+    if(typeof obj.backupVersion === "undefined") errors.push("Missing backup version.");
+    else if(obj.backupVersion > CONFIG.BACKUP_VERSION) errors.push("This backup was created by a newer version of TeleNotes.");
+  }
+  return errors;
+}
+function sanitizeImportedNote(raw){
+  const ts = nowISO();
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : generateId("note"),
+    title: typeof raw.title === "string" ? raw.title.slice(0,200) : "",
+    content: typeof raw.content === "string" ? raw.content : "",
+    folderId: typeof raw.folderId === "string" ? raw.folderId : CONFIG.UNCATEGORIZED_ID,
+    createdAt: raw.createdAt || ts,
+    updatedAt: raw.updatedAt || ts,
+    isPinned: raw.isPinned ? 1 : 0,
+    isFavorite: raw.isFavorite ? 1 : 0,
+    isDeleted: raw.isDeleted ? 1 : 0,
+    deletedAt: raw.deletedAt || null,
+    tags: Array.isArray(raw.tags) ? raw.tags.filter(t=>typeof t==="string").slice(0,20) : [],
+    color: typeof raw.color === "string" ? raw.color : "",
+    wordCount: countWords(raw.content||""),
+    charCount: (raw.content||"").length
+  };
+}
+function sanitizeImportedFolder(raw){
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : generateId("folder"),
+    name: typeof raw.name === "string" ? raw.name.slice(0,60) : "Untitled Folder",
+    createdAt: raw.createdAt || nowISO()
+  };
+}
+
+async function handleImportFile(file){
+  let text;
+  try{ text = await file.text(); }
+  catch(e){ showToast("Could not read the selected file", {danger:true}); return; }
+  let parsed;
+  try{ parsed = JSON.parse(text); }
+  catch(e){ showToast("This file is not valid JSON", {danger:true}); return; }
+  const errors = validateBackup(parsed);
+  if(errors.length){
+    await showConfirm({title:"Invalid backup file", desc: errors.join(" "), confirmText:"OK", cancelText:"Close"});
+    return;
+  }
+  const notesCount = parsed.notes.length;
+  const foldersCount = parsed.folders.length;
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Restore Backup"}));
+    sheet.appendChild(el("div",{class:"modal-desc", text:`This backup contains ${notesCount} note${notesCount===1?"":"s"} and ${foldersCount} folder${foldersCount===1?"":"s"}, exported ${parsed.exportedAt ? relativeTime(parsed.exportedAt) : "at an unknown time"}. Choose how to restore it.`}));
+    const mergeRow = el("div",{class:"option-row", onclick: async ()=>{ closeModal(); await performImport(parsed,"merge"); }});
+    const mergeIcon = el("div",{class:"opt-icon"});
+    mergeIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></svg>';
+    mergeRow.appendChild(mergeIcon);
+    mergeRow.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:"Merge with existing notes"}), el("div",{class:"opt-sub", text:"Keeps current notes and adds backup notes"})]));
+    sheet.appendChild(mergeRow);
+    const replaceRow = el("div",{class:"option-row danger", onclick: async ()=>{
+      closeModal();
+      const ok = await showConfirm({title:"Replace all local data?", desc:"This will permanently erase your current notes and folders before restoring the backup. This cannot be undone.", confirmText:"Replace Everything", danger:true});
+      if(ok) await performImport(parsed,"replace");
+    }});
+    const replaceIcon = el("div",{class:"opt-icon"});
+    replaceIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6h16z"/></svg>';
+    replaceRow.appendChild(replaceIcon);
+    replaceRow.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:"Replace local data"}), el("div",{class:"opt-sub", text:"Deletes current data, then restores this backup"})]));
+    sheet.appendChild(replaceRow);
+  });
+}
+
+async function performImport(parsed, mode){
+  try{
+    const importedFolders = parsed.folders.map(sanitizeImportedFolder);
+    const importedNotes = parsed.notes.map(sanitizeImportedNote);
+
+    if(mode === "replace"){
+      await DB.clear(CONFIG.STORE_NOTES);
+      await DB.clear(CONFIG.STORE_FOLDERS);
+      await DB.putMany(CONFIG.STORE_FOLDERS, importedFolders);
+      await DB.putMany(CONFIG.STORE_NOTES, importedNotes);
+    } else {
+      // merge: avoid ID collisions by re-generating IDs for imported items whose IDs already exist
+      const existingFolderIds = new Set(AppState.folders.map(f=>f.id));
+      const folderIdRemap = {};
+      const mergedFolders = importedFolders.map(f=>{
+        if(existingFolderIds.has(f.id) && f.id !== CONFIG.UNCATEGORIZED_ID){
+          const newId = generateId("folder");
+          folderIdRemap[f.id] = newId;
+          return Object.assign({}, f, {id:newId});
+        }
+        return f;
+      });
+      const existingNoteIds = new Set(AppState.notes.map(n=>n.id));
+      const mergedNotes = importedNotes.map(n=>{
+        const remappedFolderId = folderIdRemap[n.folderId] || n.folderId;
+        if(existingNoteIds.has(n.id)){
+          return Object.assign({}, n, {id: generateId("note"), folderId: remappedFolderId});
+        }
+        return Object.assign({}, n, {folderId: remappedFolderId});
+      });
+      await DB.putMany(CONFIG.STORE_FOLDERS, mergedFolders);
+      await DB.putMany(CONFIG.STORE_NOTES, mergedNotes);
+    }
+    if(parsed.settings && typeof parsed.settings === "object"){
+      // keep imported theme/sort preferences only if replacing; on merge keep current settings
+      if(mode === "replace"){
+        AppState.settings = Object.assign(AppState.settings, {
+          theme: parsed.settings.theme || AppState.settings.theme,
+          defaultFolderId: parsed.settings.defaultFolderId || AppState.settings.defaultFolderId,
+          sortOrder: parsed.settings.sortOrder || AppState.settings.sortOrder,
+          firstLaunchDone: true
+        });
+        await SettingsService.save();
+      }
+    }
+    await NotesService.loadAll();
+    await FoldersService.loadAll();
+    AppState.settings.firstLaunchDone = true;
+    await SettingsService.save();
+    applyThemeToDocument();
+    TG.haptic("success");
+    showToast("Backup imported successfully");
+    refreshAll();
+  }catch(e){
+    console.error(e);
+    showToast("Import failed — the backup could not be restored", {danger:true});
+  }
+}
+
+async function clearAllLocalData(){
+  await DB.clear(CONFIG.STORE_NOTES);
+  await DB.clear(CONFIG.STORE_FOLDERS);
+  await DB.clear(CONFIG.STORE_SETTINGS);
+  AppState.notes = [];
+  AppState.folders = [];
+  AppState.settings = { theme:"system", defaultFolderId: CONFIG.UNCATEGORIZED_ID, sortOrder:"updatedDesc", firstLaunchDone:false };
+  await FoldersService.loadAll();
+  await SettingsService.save();
+  applyThemeToDocument();
+  refreshAll();
+}
+
+/* ============================================================
+   15. SETTINGS INTERACTIONS
+   ============================================================ */
+function applyThemeToDocument(){
+  const root = document.documentElement;
+  if(AppState.settings.theme === "dark"){
+    TG.clearOverrides();
+    root.setAttribute("data-theme","dark");
+  } else if(AppState.settings.theme === "light"){
+    TG.clearOverrides();
+    root.setAttribute("data-theme","light");
+  } else {
+    // system
+    if(TG.isAvailable){
+      TG.applyTheme();
+    } else {
+      TG.clearOverrides();
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      root.setAttribute("data-theme", prefersDark ? "dark" : "light");
+    }
+  }
+}
+
+document.getElementById("themeSegmented").addEventListener("click",(e)=>{
+  const btn = e.target.closest("button[data-theme]");
+  if(!btn) return;
+  AppState.settings.theme = btn.dataset.theme;
+  SettingsService.save();
+  applyThemeToDocument();
+  renderSettingsView();
+  TG.haptic();
+});
+
+document.getElementById("rowDefaultFolder").addEventListener("click", ()=>{
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Default Folder"}));
+    AppState.folders.forEach(f=>{
+      const row = el("div",{class:"option-row", onclick: async ()=>{
+        AppState.settings.defaultFolderId = f.id;
+        await SettingsService.save();
+        closeModal(); renderSettingsView(); showToast("Settings saved");
+      }});
+      const iconWrap = el("div",{class:"opt-icon"});
+      iconWrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>';
+      row.appendChild(iconWrap);
+      row.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:f.name})]));
+      row.appendChild(el("div",{class:"radio-dot"+(AppState.settings.defaultFolderId===f.id?" checked":"")}));
+      sheet.appendChild(row);
+    });
+  });
+});
+document.getElementById("rowSortOrder").addEventListener("click", ()=>{
+  const options = [["updatedDesc","Recently updated"],["createdDesc","Recently created"],["az","A – Z"],["za","Z – A"]];
+  showSheet((sheet)=>{
+    sheet.appendChild(el("div",{class:"modal-title", text:"Default Sort Order"}));
+    options.forEach(([val,label])=>{
+      const row = el("div",{class:"option-row", onclick: async ()=>{
+        AppState.settings.sortOrder = val;
+        await SettingsService.save();
+        closeModal(); renderSettingsView(); renderNotesView(); showToast("Settings saved");
+      }});
+      row.appendChild(el("div",{class:"opt-text"},[el("div",{class:"opt-title", text:label})]));
+      row.appendChild(el("div",{class:"radio-dot"+(AppState.settings.sortOrder===val?" checked":"")}));
+      sheet.appendChild(row);
+    });
+  });
+});
+document.getElementById("rowManageFolders").addEventListener("click", openManageFoldersSheet);
+document.getElementById("rowTrash").addEventListener("click", ()=>switchView("trash"));
+document.getElementById("btnTrashBack").addEventListener("click", ()=>switchView("settings"));
+document.getElementById("btnEmptyTrash").addEventListener("click", async ()=>{
+  if(!NotesService.trashed().length) return;
+  const ok = await showConfirm({title:"Empty Trash?", desc:"All notes in Trash will be permanently deleted. This cannot be undone.", confirmText:"Empty Trash", danger:true});
+  if(ok){ await NotesService.emptyTrash(); TG.haptic("warning"); showToast("Trash emptied"); refreshAll(); }
+});
+document.getElementById("rowExport").addEventListener("click", exportBackup);
+document.getElementById("rowImport").addEventListener("click", ()=>document.getElementById("importFileInput").click());
+document.getElementById("importFileInput").addEventListener("change",(e)=>{
+  const file = e.target.files[0];
+  if(file) handleImportFile(file);
+  e.target.value = "";
+});
+document.getElementById("rowClearData").addEventListener("click", async ()=>{
+  const ok = await showConfirm({title:"Delete ALL local data?", desc:"This permanently erases every note, folder and setting on this device. This action cannot be undone. Consider exporting a backup first.", confirmText:"Delete Everything", danger:true});
+  if(!ok) return;
+  const ok2 = await showConfirm({title:"Are you absolutely sure?", desc:"This is your last chance to cancel.", confirmText:"Yes, Delete Everything", danger:true});
+  if(!ok2) return;
+  await clearAllLocalData();
+  TG.haptic("warning");
+  showToast("All local data deleted");
+});
+
+/* ============================================================
+   16. NAVIGATION & GLOBAL EVENT LISTENERS
+   ============================================================ */
+document.getElementById("bottomNav").addEventListener("click",(e)=>{
+  const btn = e.target.closest(".nav-item");
+  if(!btn) return;
+  TG.haptic();
+  switchView(btn.dataset.view);
+});
+document.getElementById("fabNewNote").addEventListener("click", ()=>{ TG.haptic("medium"); openEditor(null); });
+document.getElementById("btnFirstNote").addEventListener("click", async ()=>{
+  AppState.settings.firstLaunchDone = true;
+  await SettingsService.save();
+  openEditor(null);
+});
+document.getElementById("btnHeaderSearch").addEventListener("click", ()=>{
+  switchView("notes");
+  setTimeout(()=>document.getElementById("searchInput").focus(), 150);
+});
+document.getElementById("btnHeaderSettings").addEventListener("click", ()=>switchView("settings"));
+
+const debouncedSearch = debounce(()=>{
+  AppState.searchQuery = document.getElementById("searchInput").value;
+  document.getElementById("btnClearSearch").classList.toggle("hidden", !AppState.searchQuery);
+  renderNotesView();
+}, CONFIG.SEARCH_DEBOUNCE_MS);
+document.getElementById("searchInput").addEventListener("input", debouncedSearch);
+document.getElementById("btnClearSearch").addEventListener("click", ()=>{
+  document.getElementById("searchInput").value = "";
+  AppState.searchQuery = "";
+  document.getElementById("btnClearSearch").classList.add("hidden");
+  renderNotesView();
+});
+document.getElementById("sortSelect").addEventListener("change",(e)=>{
+  AppState.settings.sortOrder = e.target.value;
+  SettingsService.save();
+  renderNotesView();
+});
+
+// Prevent accidental double-tap zoom on buttons area & handle escape key for modals
+document.addEventListener("keydown",(e)=>{
+  if(e.key === "Escape"){
+    if(ModalOverlay.classList.contains("active")) closeModal();
+    else if(editorOverlay.classList.contains("active")) closeEditor();
+  }
+});
+
+window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").addEventListener && window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ()=>{
+  if(AppState.settings.theme === "system") applyThemeToDocument();
+});
+
+/* ============================================================
+   17. APPLICATION INITIALIZATION
+   ============================================================ */
+async function initApp(){
+  try{
+    TG.init();
+    await openDatabase();
+    await SettingsService.load();
+    await FoldersService.loadAll();
+    await NotesService.loadAll();
+
+    if(CONFIG.ENABLE_SAMPLE_DATA && AppState.notes.length === 0){
+      await NotesService.create({title:"Welcome to TeleNotes", content:"This is a sample note to show you around."});
+    }
+
+    applyThemeToDocument();
+    refreshAll();
+
+    if(AppState.notes.length > 0 || AppState.settings.firstLaunchDone){
+      switchView("home");
+    } else {
+      switchView("welcome");
+    }
+  }catch(err){
+    console.error("TeleNotes failed to initialize:", err);
+    document.getElementById("splash").innerHTML =
+      '<div style="max-width:280px;text-align:center;padding:0 20px;">'+
+      '<div style="font-size:17px;font-weight:800;margin-bottom:8px;">Could not start TeleNotes</div>'+
+      '<div style="font-size:13.5px;color:var(--text-secondary);line-height:1.5;">Your browser may not support local storage (IndexedDB), or it is temporarily unavailable. Try reloading the page, or use a different browser.</div>'+
+      '</div>';
+    return;
+  } finally {
+    setTimeout(()=>{ document.getElementById("splash").classList.add("hide"); }, 350);
+  }
+}
+
+// Handle unexpected errors globally without crashing the UI silently
+window.addEventListener("error", (e)=>{ console.error("Unhandled error:", e.error || e.message); });
+window.addEventListener("unhandledrejection", (e)=>{ console.error("Unhandled rejection:", e.reason); });
+
+// Persist any pending autosave when the app is closed/backgrounded (best effort)
+document.addEventListener("visibilitychange", ()=>{
+  if(document.visibilityState === "hidden" && AppState.editorDirty){
+    flushAutosave(true);
+  }
+});
+window.addEventListener("beforeunload", ()=>{
+  if(AppState.editorDirty) flushAutosave(true);
+});
+
+initApp();
+
+})();
+</script>
+</body>
+</html>
